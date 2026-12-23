@@ -1,17 +1,20 @@
 import React from "react";
-import { HashRouter, Routes, Route } from "react-router-dom";
+import { HashRouter, Routes, Route, Navigate } from "react-router-dom";
 import LoginPage from "./LoginPage";
+import CreateGamePage from "./CreateGamePage";
+import JoinGamePage from "./JoinGamePage";
 import Scorecard from "./Scorecard";
 
 function App() {
   return (
     <HashRouter>
-    <div className="min-h-screen bg-cover bg-center" style={{ backgroundImage: "url('/bamboo.png')" }}>
       <Routes>
         <Route path="/" element={<LoginPage />} />
-        <Route path="/scorecard" element={<Scorecard />} />
+        <Route path="/create" element={<CreateGamePage />} />
+        <Route path="/join" element={<JoinGamePage />} />
+        <Route path="/scorecard/:gameId" element={<Scorecard />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
-      </div>
     </HashRouter>
   );
 }

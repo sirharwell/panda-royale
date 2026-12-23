@@ -1,141 +1,224 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { db } from "./firebase";
 import pandaImage from "./panda.jpg";
 import bambooImage from "./bamboo.png";
-import { getDatabase, ref, set, onValue, remove, update, get } from "firebase/database";
+import { ref, onValue, remove, update, get } from "firebase/database";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
+import {
+  calculateTotalSum,
+  COLUMNS,
+  createEmptyGrid,
+  DEFAULT_ROUNDS,
+  getActivePlayerKey,
+  getSavedUsername,
+  normalizeGrid,
+  PlayerRecord,
+} from "./gameUtils";
 import "./App.css";
-import { useLocation } from "react-router-dom";
 
-type ModalData = { row: number | null; col: number | null; type: string | null; };
+const SHORT_COLUMNS: Record<(typeof COLUMNS)[number], string> = {
+  Round: "Rd",
+  Yellow: "Yel",
+  Purple: "Pur",
+  Blue: "Blu",
+  Red: "Red",
+  Green: "Grn",
+  Clear: "Clr",
+  Pink: "Pnk",
+  Total: "Tot",
+};
 
+const HEADER_COLORS: Record<(typeof COLUMNS)[number], string> = {
+  Round: "#d8d8d8",
+  Yellow: "rgba(244,255,135,0.95)",
+  Purple: "rgba(232,176,255,0.95)",
+  Blue: "rgba(135,171,255,0.95)",
+  Red: "rgba(255,135,135,0.95)",
+  Green: "rgba(135,255,135,0.95)",
+  Clear: "rgba(255,255,255,0.95)",
+  Pink: "rgba(255,192,203,0.95)",
+  Total: "#e0e0e0",
+};
 
-  interface UserData {
+type ModalData = { row: number | null; col: number | null; type: string | null };
+
+interface UserData {
+  token: string;
   name: string;
   score: number;
   grid: string[][];
 }
 
+interface LocationState {
+  username?: string;
+}
+
 const Scorecard = () => {
+  const { gameId: rawGameId } = useParams<{ gameId: string }>();
+  const gameId = rawGameId ? rawGameId.trim().toUpperCase() : "";
   const location = useLocation();
-  const columns = ["Round","Yellow","Purple","Blue","Red","Green","Clear","Pink","Total"];
-  const rows = Array.from({ length: 10 }, (_, i) => i + 1);
-  const username = location.state?.username;
-  const [grid, setGrid] = useState(Array.from({ length: 10 }, () => Array(9).fill("")));
+  const navigate = useNavigate();
+
+  const myToken = gameId ? getActivePlayerKey(gameId) : "";
+  const fallbackName =
+    (location.state as LocationState | null)?.username || getSavedUsername();
+
+  const [gameName, setGameName] = useState("");
+  const [rounds, setRounds] = useState<number>(DEFAULT_ROUNDS);
+  const [playerName, setPlayerName] = useState(fallbackName);
+  const [grid, setGrid] = useState<string[][]>(() =>
+    createEmptyGrid(DEFAULT_ROUNDS)
+  );
+  const [loading, setLoading] = useState(true);
+  const [copiedId, setCopiedId] = useState(false);
+
   const [modalVisible, setModalVisible] = useState(false);
-  const [modalData, setModalData] = useState<ModalData>({ row: null, col: null, type: null });
+  const [modalData, setModalData] = useState<ModalData>({
+    row: null,
+    col: null,
+    type: null,
+  });
   const [inputValue, setInputValue] = useState("");
   const [checkbox, setCheckbox] = useState(false);
   const [redDice, setRedDice] = useState({ diceCount: "", diceSum: "" });
-  const [leaderboard, setLeaderboard] = useState<{name:string,total:number}[]>([]);
-  const [score, setScore] = useState(0);
+
   const [users, setUsers] = useState<UserData[]>([]);
-  const [roundLeaders, setRoundLeaders] = useState<{name:string,roundScore:number}[]>([]);
-  const [roundNumber, setRoundNumber] = useState<number>(10); // default = last row
-  const calculateTotalSum = (gridData = grid) => {
-    return gridData.reduce((sum, row) => sum + (Number(row[8]) || 0), 0);
-  };
+  const [roundLeaders, setRoundLeaders] = useState<
+    { token: string; name: string; roundScore: number }[]
+  >([]);
+  const [roundNumber, setRoundNumber] = useState<number>(1);
 
+  const hasLoadedRef = useRef(false);
+  const isDeletingRef = useRef(false);
 
-  // Load user data from Firebase
+  const rows = Array.from({ length: rounds }, (_, i) => i + 1);
+
+  // Listen to this specific game in Firebase
   useEffect(() => {
-    const db = getDatabase();
-    const usersRef = ref(db, "users");
-
-    return onValue(usersRef, (snapshot) => {
-      const data = snapshot.val() || {};
-      const formatted = Object.entries(data).map(([name, info]: any) => ({
-        name,
-        score: info.total || 0, // use total instead of score
-        grid: info.grid || Array.from({ length: 10 }, () => Array(9).fill("")),
-      }));
-
-      // sort highest → lowest
-      formatted.sort((a, b) => b.score - a.score);
-      setUsers(formatted);
-    });
-  }, []);
-
-  useEffect(() => {
-  if (!username) return;
-  const db = getDatabase();
-  const userRef = ref(db, "users/" + username);
-
-  return onValue(userRef, (snapshot) => {
-    const data = snapshot.val();
-    if (data?.grid) {
-      setGrid(data.grid);
+    if (!gameId) {
+      navigate("/join", { replace: true });
+      return;
     }
-  });
-}, [username]);
 
-useEffect(() => {
-  const db = getDatabase();
-  const usersRef = ref(db, "users");
+    hasLoadedRef.current = false;
+    isDeletingRef.current = false;
 
-  return onValue(usersRef, (snapshot) => {
-    const data = snapshot.val() || {};
-    const formatted = Object.entries(data).map(([name, info]: any) => ({
-      name,
-      total: info.total || 0,
-      grid: info.grid || []
-    }));
-
-    // leaderboard (total scores)
-    const sorted: UserData[] = formatted
-      .map(u => ({
-        name: u.name,
-        score: u.total,
-        grid: u.grid || Array.from({ length: 10 }, () => Array(9).fill("")),
-      }))
-      .sort((a, b) => b.score - a.score);
-
-    setUsers(sorted);
-
-    // helper to find last filled row in a grid
-    const getLatestFilledRow = (grid: string[][]): number => {
-      for (let i = grid.length - 1; i >= 0; i--) {
-        if (grid[i].some(cell => cell !== "")) {
-          return i;
+    const gameRef = ref(db, `games/${gameId}`);
+    return onValue(
+      gameRef,
+      (snapshot) => {
+        if (!snapshot.exists()) {
+          if (!isDeletingRef.current) {
+            navigate("/join", {
+              replace: true,
+              state: {
+                notice: hasLoadedRef.current
+                  ? "This game was deleted."
+                  : "Game not found. It may have been deleted.",
+              },
+            });
+          }
+          return;
         }
+
+        const data = snapshot.val();
+        if (!data?.name || !data?.rounds) {
+          if (!isDeletingRef.current) {
+            navigate("/join", {
+              replace: true,
+              state: {
+                notice: hasLoadedRef.current
+                  ? "This game was deleted."
+                  : "Game not found. It may have been deleted.",
+              },
+            });
+          }
+          return;
+        }
+
+        hasLoadedRef.current = true;
+        const gameRounds = Number(data.rounds) || DEFAULT_ROUNDS;
+        const playersObj = (data.players || {}) as Record<string, PlayerRecord>;
+        const myRecord = playersObj[myToken];
+
+        if (!myRecord) {
+          navigate("/join", {
+            replace: true,
+            state: {
+              notice: "Please enter your name and join this game first.",
+            },
+          });
+          return;
+        }
+
+        setGameName(String(data.name));
+        setRounds(gameRounds);
+        setPlayerName(myRecord.name);
+        setGrid(normalizeGrid(myRecord.grid, gameRounds));
+
+        const formatted: UserData[] = Object.entries(playersObj).map(
+          ([token, info]) => ({
+            token,
+            name: info?.name || "Unknown",
+            score: Number(info?.total) || 0,
+            grid: normalizeGrid(info?.grid, gameRounds),
+          })
+        );
+
+        // Total leaderboard (highest → lowest)
+        const sortedTotals = [...formatted].sort((a, b) => b.score - a.score);
+        setUsers(sortedTotals);
+
+        // Helper to find latest filled row in a player's grid
+        const getLatestFilledRow = (playerGrid: string[][]): number => {
+          for (let i = playerGrid.length - 1; i >= 0; i--) {
+            if (playerGrid[i].some((cell) => cell !== "")) {
+              return i;
+            }
+          }
+          return 0;
+        };
+
+        // Round leaderboard (latest filled row per player)
+        const roundScores = formatted
+          .map((u) => {
+            const latestRow = getLatestFilledRow(u.grid);
+            return {
+              token: u.token,
+              name: u.name,
+              roundScore: Number(u.grid[latestRow]?.[8] || 0),
+            };
+          })
+          .sort((a, b) => b.roundScore - a.roundScore);
+
+        setRoundLeaders(roundScores);
+
+        const latestRowOverall =
+          formatted.length > 0
+            ? Math.max(...formatted.map((u) => getLatestFilledRow(u.grid)))
+            : 0;
+        setRoundNumber(latestRowOverall + 1);
+        setLoading(false);
+      },
+      (err) => {
+        console.error("Error loading game:", err);
+        setLoading(false);
       }
-      return 0; // default to first row if all empty
-    };
-
-    // round leaderboard (latest filled row per user)
-    const roundScores = formatted.map(u => {
-      const latestRow = getLatestFilledRow(u.grid); // check THIS user's grid
-      return {
-        name: u.name,
-        roundScore: Number(u.grid[latestRow]?.[8] || 0), // total for that row
-      };
-    }).sort((a, b) => b.roundScore - a.roundScore);
-
-    setRoundLeaders(roundScores);
-
-    // determine which row to display for round number (optional)
-    const latestRowOverall = Math.max(...formatted.map(u => getLatestFilledRow(u.grid)));
-    setRoundNumber(Number(formatted[0]?.grid[latestRowOverall]?.[0] || latestRowOverall + 1));
-  });
-}, []);
-
-  const handleScoreChange = (delta: number) => {
-    const db = getDatabase();
-    const newScore = score + delta;
-    setScore(newScore);
-    set(ref(db, "users/" + username), { score: newScore });
-  };
+    );
+  }, [gameId, myToken, navigate]);
 
   const saveGrid = (newGrid: string[][]) => {
+    if (!gameId) return;
     const total = calculateTotalSum(newGrid);
-    set(ref(db, `users/${username}`), {
+    update(ref(db, `games/${gameId}/players/${myToken}`), {
       grid: newGrid,
-      total
+      total,
     });
   };
 
-  const handleCellPress = (row:number, col:number) => {
+  const handleCellPress = (row: number, col: number) => {
     if (col === 0) return;
-    const columnName = columns[col];
+    const columnName = COLUMNS[col];
     setModalData({ row, col, type: columnName });
     setInputValue("");
     setCheckbox(false);
@@ -147,198 +230,397 @@ useEffect(() => {
     const { row, col, type } = modalData;
     if (row === null || col === null || type === null) return;
 
-    const updatedGrid = [...grid.map(r => [...r])];
+    const updatedGrid = normalizeGrid(grid, rounds).map((r) => [...r]);
 
     if (type === "Yellow") {
       updatedGrid[row][col] = inputValue;
     } else if (type === "Purple") {
       updatedGrid[row][col] = (Number(inputValue) * 2).toString();
     } else if (type === "Blue") {
-      updatedGrid[row][col] = (checkbox ? Number(inputValue) * 2 : Number(inputValue)).toString();
+      updatedGrid[row][col] = (
+        checkbox ? Number(inputValue) * 2 : Number(inputValue)
+      ).toString();
     } else if (type === "Red") {
-      updatedGrid[row][col] = (Number(redDice.diceCount) * Number(redDice.diceSum)).toString();
+      updatedGrid[row][col] = (
+        Number(redDice.diceCount) * Number(redDice.diceSum)
+      ).toString();
     } else {
       updatedGrid[row][col] = inputValue;
     }
 
-    updatedGrid[row][8] = columns.slice(1,8).reduce(
-      (sum,_,i) => sum + (Number(updatedGrid[row][i+1])||0), 0
-    ).toString();
+    updatedGrid[row][8] = COLUMNS.slice(1, 8)
+      .reduce((sum, _, i) => sum + (Number(updatedGrid[row][i + 1]) || 0), 0)
+      .toString();
 
     setGrid(updatedGrid);
     saveGrid(updatedGrid);
     setModalVisible(false);
   };
 
-  const getCellBackgroundColor = (colIndex:number) => {
-    switch (columns[colIndex]) {
-      case "Yellow": return "rgba(244,255,135,0.75)";
-      case "Purple": return "rgba(232,176,255,0.75)";
-      case "Blue":   return "rgba(135,171,255,0.75)";
-      case "Red":    return "rgba(255,135,135,0.75)";
-      case "Green":  return "rgba(135,255,135,0.75)";
-      case "Clear":  return "rgba(255,255,255,0.75)";
-      case "Pink":   return "rgba(255,192,203,0.75)";
-      default:       return "rgba(240,240,240,0.75)";
+  const handleModalKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === "Enter") {
+      handleInputSubmit();
+    } else if (e.key === "Escape") {
+      setModalVisible(false);
     }
   };
+
+  const getCellBackgroundColor = (colIndex: number) => {
+    switch (COLUMNS[colIndex]) {
+      case "Yellow":
+        return "rgba(244,255,135,0.75)";
+      case "Purple":
+        return "rgba(232,176,255,0.75)";
+      case "Blue":
+        return "rgba(135,171,255,0.75)";
+      case "Red":
+        return "rgba(255,135,135,0.75)";
+      case "Green":
+        return "rgba(135,255,135,0.75)";
+      case "Clear":
+        return "rgba(255,255,255,0.75)";
+      case "Pink":
+        return "rgba(255,192,203,0.75)";
+      default:
+        return "rgba(240,240,240,0.75)";
+    }
+  };
+
+  const getCellStyle = (rowIndex: number, colIndex: number) => {
+    const baseColor = getCellBackgroundColor(colIndex);
+
+    if (COLUMNS[colIndex] === "Yellow") {
+      const yellowValues = users.map((u) => {
+        const rowVal = u?.grid?.[rowIndex]?.[colIndex];
+        return Number(rowVal) || 0;
+      });
+      const max = yellowValues.length > 0 ? Math.max(...yellowValues) : 0;
+      const myVal = Number(grid[rowIndex]?.[colIndex]) || 0;
+
+      if (myVal > 0 && myVal === max) {
+        const isTied = yellowValues.filter((v) => v === max).length > 1;
+        return {
+          backgroundColor: isTied
+            ? "rgba(100,149,237,0.8)"
+            : "rgba(0,200,0,0.8)",
+        };
+      }
+    }
+
+    return { backgroundColor: baseColor };
+  };
+
   const handleResetAll = async () => {
-  if (!window.confirm("Are you sure you want to reset all scorecards?")) return;
-  const db = getDatabase();
-  const usersSnap = await get(ref(db, "users"));
-  if (!usersSnap.exists()) return;
-
-  const emptyGrid = Array.from({ length: 10 }, () => Array(9).fill(""));
-  const updates: Record<string, any> = {};
-
-  const usersObj = usersSnap.val();
-  Object.keys(usersObj).forEach((name) => {
-    updates[`users/${name}/grid`] = emptyGrid;
-    updates[`users/${name}/total`] = 0;
-  });
-
-  await update(ref(db), updates);
-
-  // 🔑 If you want *this user’s* scorecard cleared right away:
-  if (username) {
-    setGrid(emptyGrid);  // local React state
-  }
-};
-
-const getCellStyle = (rowIndex: number, colIndex: number) => {
-  const baseColor = getCellBackgroundColor(colIndex);
-
-  // Only apply special logic for Yellow column
-  if (columns[colIndex] === "Yellow") {
-    const yellowValues = users.map(u => {
-      const rowVal = u?.grid?.[rowIndex]?.[colIndex];
-      return Number(rowVal) || 0;
-    });
-    const max = Math.max(...yellowValues);
-    const myVal = Number(grid[rowIndex][colIndex]) || 0;
-
-    if (myVal > 0 && myVal === max) {
-      const isTied = yellowValues.filter(v => v === max).length > 1;
-      return {
-        backgroundColor: isTied ? "rgba(100,149,237,0.8)" : "rgba(0,200,0,0.8)" // blue if tie, green if best
-      };
+    if (!gameId) return;
+    if (!window.confirm("Are you sure you want to reset all scorecards in this game?")) {
+      return;
     }
-  }
 
-  return { backgroundColor: baseColor };
-};
+    const playersSnap = await get(ref(db, `games/${gameId}/players`));
+    if (!playersSnap.exists()) return;
 
+    const emptyGrid = createEmptyGrid(rounds);
+    const updates: Record<string, unknown> = {};
 
-  const handleDeleteAll = () => {
-    if (window.confirm("Are you sure you want to DELETE ALL users? This cannot be undone.")) {
-      remove(ref(db, "users"));
-      localStorage.removeItem("username"); // clear own username
-      window.location.href = "https://sirharwell.github.io/panda-royale/"; // redirect to login
+    const playersObj = playersSnap.val();
+    Object.keys(playersObj).forEach((token) => {
+      updates[`games/${gameId}/players/${token}/grid`] = emptyGrid;
+      updates[`games/${gameId}/players/${token}/total`] = 0;
+    });
+
+    await update(ref(db), updates);
+    setGrid(emptyGrid);
+  };
+
+  const handleDeleteGame = async () => {
+    if (!gameId) return;
+    if (
+      !window.confirm(
+        `Are you sure you want to delete "${gameName}"? This will remove all scores and kick out all players.`
+      )
+    ) {
+      return;
+    }
+
+    try {
+      isDeletingRef.current = true;
+      await remove(ref(db, `games/${gameId}`));
+      navigate("/join", {
+        replace: true,
+        state: { notice: `"${gameName}" has been deleted.` },
+      });
+    } catch (err) {
+      isDeletingRef.current = false;
+      console.error("Error deleting game:", err);
+      window.alert("Could not delete the game. Please try again.");
     }
   };
 
+  const handleSwitchGame = () => {
+    navigate("/join", { state: { username: playerName } });
+  };
+
+  const handleCopyGameId = async () => {
+    try {
+      await navigator.clipboard.writeText(gameId);
+      setCopiedId(true);
+      setTimeout(() => setCopiedId(false), 1800);
+    } catch {
+      // Clipboard API may be unavailable in some browsers
+    }
+  };
+
+  if (loading) {
+    return (
+      <div
+        className="page-bg"
+        style={{ backgroundImage: `url(${bambooImage})` }}
+      >
+        <div className="card">
+          <h2 className="card-title">🐼 Loading game...</h2>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div
-  className="container"
-  style={{
-    backgroundImage: `url(${bambooImage})`,
-    backgroundSize: "cover",
-    backgroundPosition: "center",
-    minHeight: "100vh",
-    padding: "20px",
-  }}
->
-  <img src={pandaImage} alt="Panda" className="panda-image" />
-        <div className="grid-container">
-          <div className="row header-row">
-            {columns.map((col, index) => (
-              <div key={index} className="cell header-cell">{col}</div>
-            ))}
+      className="container scorecard-page"
+      style={{
+        backgroundImage: `url(${bambooImage})`,
+      }}
+    >
+      {/* Top Bar */}
+      <div className="top-bar">
+        <div className="top-bar-brand">
+          <img src={pandaImage} alt="Panda" className="panda-image" />
+          <div className="game-info-text">
+            <div className="game-info-title-row">
+              <span className="game-info-title">{gameName}</span>
+              <button
+                type="button"
+                className="game-id-badge game-id-copy"
+                onClick={handleCopyGameId}
+                title="Click to copy Game ID"
+              >
+                {copiedId ? "Copied!" : `ID: ${gameId}`}
+              </button>
+            </div>
+            <span className="game-info-meta">
+              {rounds} {rounds === 1 ? "round" : "rounds"} •{" "}
+              <strong>{playerName}</strong>
+            </span>
           </div>
-          {rows.map((rowNum, rowIndex) => (
-            <div key={rowIndex} className="row">
-              {columns.map((_, colIndex) => (
-                <div
-                  key={colIndex}
-                  className="cell"
-                  style={colIndex === 0 ? { backgroundColor: "#ddd" } : getCellStyle(rowIndex, colIndex)}
-                  onClick={() => handleCellPress(rowIndex,colIndex)}
-                >
-                  {colIndex===0 ? rowNum : grid[rowIndex][colIndex]}
-                </div>
-              ))}
+        </div>
+
+        <div className="top-bar-actions">
+          <button
+            type="button"
+            className="btn btn-blue btn-sm"
+            onClick={handleSwitchGame}
+          >
+            Switch Game
+          </button>
+          <button
+            type="button"
+            className="btn btn-red btn-sm"
+            onClick={handleDeleteGame}
+          >
+            Delete Game
+          </button>
+        </div>
+      </div>
+
+      {users.length <= 1 && (
+        <div className="waiting-banner">
+          Waiting for other players to join… Share ID:{" "}
+          <strong>{gameId}</strong>
+        </div>
+      )}
+
+      <div className="grid-container">
+        <div className="row header-row">
+          {COLUMNS.map((col, index) => (
+            <div
+              key={index}
+              className="cell header-cell"
+              style={{ backgroundColor: HEADER_COLORS[col] }}
+            >
+              <span className="col-label-full">{col}</span>
+              <span className="col-label-short">{SHORT_COLUMNS[col]}</span>
             </div>
           ))}
         </div>
+        {rows.map((rowNum, rowIndex) => (
+          <div key={rowIndex} className="row">
+            {COLUMNS.map((colName, colIndex) => (
+              <div
+                key={colIndex}
+                className={`cell${colIndex === 0 ? " round-cell" : ""}${
+                  colIndex === 8 ? " total-col-cell" : ""
+                }`}
+                style={
+                  colIndex === 0
+                    ? { backgroundColor: "#e6e6e6" }
+                    : getCellStyle(rowIndex, colIndex)
+                }
+                onClick={() => handleCellPress(rowIndex, colIndex)}
+                aria-label={
+                  colIndex === 0
+                    ? `Round ${rowNum}`
+                    : `Round ${rowNum} ${colName}`
+                }
+              >
+                {colIndex === 0 ? rowNum : grid[rowIndex]?.[colIndex] ?? ""}
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
 
-        <div className="total-container">
-          <span className="total-text">Total Sum: {calculateTotalSum()}</span>
-        </div>
+      <div className="total-container">
+        <span className="total-text">Total Sum: {calculateTotalSum(grid)}</span>
+      </div>
 
       {modalVisible && (
-        <div className="modal-overlay">
-          <div className="modal-content">
+        <div
+          className="modal-overlay"
+          onClick={() => setModalVisible(false)}
+        >
+          <div
+            className="modal-content modal-score"
+            onClick={(e) => e.stopPropagation()}
+            onKeyDown={handleModalKeyDown}
+          >
+            {modalData.type && modalData.row !== null && (
+              <div
+                className="modal-score-badge"
+                style={{
+                  backgroundColor:
+                    HEADER_COLORS[modalData.type as (typeof COLUMNS)[number]] ||
+                    "#eee",
+                }}
+              >
+                Round {modalData.row + 1} • {modalData.type}
+              </div>
+            )}
             {modalData.type === "Red" ? (
               <>
-                <label>How many red dice?</label>
-                <input type="number" value={redDice.diceCount} onChange={(e)=>setRedDice({...redDice,diceCount:e.target.value})}/>
-                <label>Dice Sum:</label>
-                <input type="number" value={redDice.diceSum} onChange={(e)=>setRedDice({...redDice,diceSum:e.target.value})}/>
+                <label htmlFor="red-dice-count">How many red dice?</label>
+                <input
+                  id="red-dice-count"
+                  type="number"
+                  inputMode="numeric"
+                  value={redDice.diceCount}
+                  onChange={(e) =>
+                    setRedDice({ ...redDice, diceCount: e.target.value })
+                  }
+                  autoFocus
+                />
+                <label htmlFor="red-dice-sum">Dice Sum:</label>
+                <input
+                  id="red-dice-sum"
+                  type="number"
+                  inputMode="numeric"
+                  value={redDice.diceSum}
+                  onChange={(e) =>
+                    setRedDice({ ...redDice, diceSum: e.target.value })
+                  }
+                />
               </>
             ) : modalData.type === "Blue" ? (
               <>
-                <label>Enter blue dice totals:</label>
-                <input type="number" value={inputValue} onChange={(e)=>setInputValue(e.target.value)} />
-                <div>
-                  <label>Sparkly blue?</label>
-                  <input type="checkbox" checked={checkbox} onChange={()=>setCheckbox(!checkbox)} />
-                </div>
+                <label htmlFor="blue-dice-total">Enter blue dice totals:</label>
+                <input
+                  id="blue-dice-total"
+                  type="number"
+                  inputMode="numeric"
+                  value={inputValue}
+                  onChange={(e) => setInputValue(e.target.value)}
+                  autoFocus
+                />
+                <label className="checkbox-container" htmlFor="sparkly-blue">
+                  <span>Sparkly blue? (×2)</span>
+                  <input
+                    id="sparkly-blue"
+                    type="checkbox"
+                    checked={checkbox}
+                    onChange={() => setCheckbox(!checkbox)}
+                  />
+                </label>
               </>
             ) : (
               <>
-                <label>Enter a value:</label>
-                <input type="number" value={inputValue} onChange={(e)=>setInputValue(e.target.value)} />
+                <label htmlFor="score-value-input">
+                  {modalData.type === "Purple"
+                    ? "Enter purple value (auto ×2):"
+                    : `Enter ${modalData.type} value:`}
+                </label>
+                <input
+                  id="score-value-input"
+                  type="number"
+                  inputMode="numeric"
+                  value={inputValue}
+                  onChange={(e) => setInputValue(e.target.value)}
+                  autoFocus
+                />
               </>
             )}
-            <button onClick={handleInputSubmit}>Submit</button>
+            <div className="modal-actions">
+              <button
+                type="button"
+                className="modal-cancel-btn"
+                onClick={() => setModalVisible(false)}
+              >
+                Cancel
+              </button>
+              <button type="button" onClick={handleInputSubmit}>
+                Submit
+              </button>
+            </div>
           </div>
         </div>
       )}
-      <div style={{ display: "flex", gap: "20px", justifyContent: "center" }}>
-  {/* Total leaderboard */}
-  <div style={{ backgroundColor: "rgba(240,240,240,0.9)", borderRadius: "12px", padding: "20px", width: "300px" }}>
-    <h2 style={{ textAlign: "center", marginBottom: "12px" }}>Leaderboard</h2>
-    <ul style={{ listStyle: "none", padding: 0 }}>
-      {users.map((user, index) => (
-        <li key={index} style={{ display: "flex", justifyContent: "space-between", padding: "6px 0", borderBottom: "1px solid #ddd" }}>
-          <span>{user.name}</span>
-          <span>{user.score}</span>
-        </li>
-      ))}
-    </ul>
-  </div>
 
-  {/* Round leaderboard */}
-  <div style={{ backgroundColor: "rgba(240,240,240,0.9)", borderRadius: "12px", padding: "20px", width: "300px" }}>
-    <h2 style={{ textAlign: "center", marginBottom: "12px" }}>Round {roundNumber}</h2>
-    <ul style={{ listStyle: "none", padding: 0 }}>
-      {roundLeaders.map((user, index) => (
-        <li key={index} style={{ display: "flex", justifyContent: "space-between", padding: "6px 0", borderBottom: "1px solid #ddd" }}>
-          <span>{user.name}</span>
-          <span>{user.roundScore}</span>
-        </li>
-      ))}
-    </ul>
-  </div>
-</div>
-      {/* Admin buttons */}
+      <div className="leaderboards-row">
+        {/* Total leaderboard */}
+        <div className="leaderboard-card">
+          <h2>Leaderboard</h2>
+          <ul>
+            {users.map((user) => (
+              <li key={user.token}>
+                <span>
+                  {user.name}
+                  {user.token === myToken ? " (You)" : ""}
+                </span>
+                <span>{user.score}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        {/* Round leaderboard */}
+        <div className="leaderboard-card">
+          <h2>Round {roundNumber}</h2>
+          <ul>
+            {roundLeaders.map((user) => (
+              <li key={user.token}>
+                <span>
+                  {user.name}
+                  {user.token === myToken ? " (You)" : ""}
+                </span>
+                <span>{user.roundScore}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+
+      {/* Admin controls */}
       <div className="admin-controls">
         <button onClick={handleResetAll}>Reset All Scorecards</button>
-        <button onClick={handleDeleteAll}>Delete All Users</button>
       </div>
     </div>
-
   );
 };
 

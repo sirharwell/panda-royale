@@ -1,98 +1,80 @@
 import React, { useState } from "react";
-import { useNavigate } from "react-router-dom";
-import pandaImage from "./bamboo.png";
-import { getDatabase, ref, get } from "firebase/database";
+import { useLocation, useNavigate } from "react-router-dom";
+import bambooImage from "./bamboo.png";
+import { getSavedUsername, saveUsername } from "./gameUtils";
 import "./App.css";
 
+interface LocationState {
+  notice?: string;
+}
+
 const LoginPage = () => {
-  const [username, setUsername] = useState("");
+  const [username, setUsername] = useState(getSavedUsername);
   const [error, setError] = useState("");
   const navigate = useNavigate();
+  const location = useLocation();
+  const notice = (location.state as LocationState | null)?.notice;
 
-  const handleLogin = async () => {
-    if (!username.trim()) {
-      setError("⚠️ Please enter a username.");
-      return;
+  const validateAndSaveName = (): string | null => {
+    const trimmed = username.trim();
+    if (!trimmed) {
+      setError("Please enter your name.");
+      return null;
     }
+    setError("");
+    saveUsername(trimmed);
+    return trimmed;
+  };
 
-    const db = getDatabase();
-    const usersRef = ref(db, "users/" + username.trim());
+  const handleCreateClick = () => {
+    const name = validateAndSaveName();
+    if (!name) return;
+    navigate("/create", { state: { username: name } });
+  };
 
-    try {
-      const snapshot = await get(usersRef);
-
-      if (snapshot.exists()) {
-        setError("❌ Username already taken. Please try again.");
-      } else {
-        // save username locally so scorecard can use it
-        localStorage.setItem("username", username.trim());
-        navigate("/scorecard", { state: { username: username.trim() } });
-      }
-    } catch (err) {
-      console.error("Error checking username:", err);
-      setError("⚠️ Something went wrong. Please try again.");
-    }
+  const handleJoinClick = () => {
+    const name = validateAndSaveName();
+    if (!name) return;
+    navigate("/join", { state: { username: name } });
   };
 
   return (
     <div
-      style={{
-        backgroundImage: `url(${pandaImage})`,
-        backgroundSize: "cover",
-        backgroundPosition: "center",
-        minHeight: "100vh",
-        display: "flex",
-        justifyContent: "center",
-        alignItems: "center",
-        padding: "20px",
-      }}
+      className="page-bg"
+      style={{ backgroundImage: `url(${bambooImage})` }}
     >
-      <div
-        style={{
-          backgroundColor: "rgba(240,240,240,0.9)",
-          borderRadius: "16px",
-          padding: "40px",
-          boxShadow: "0 6px 16px rgba(0,0,0,0.25)",
-          textAlign: "center",
-          maxWidth: "400px",
-          width: "100%",
-        }}
-      >
-        <h1 style={{ marginBottom: "20px" }}>🐼 Panda Royale</h1>
+      <div className="card">
+        <h1 className="card-title">🐼 Panda Royale</h1>
+
+        {notice && <div className="notice-banner">{notice}</div>}
+
+        <label className="field-label" htmlFor="player-name">
+          Your Name
+        </label>
         <input
+          id="player-name"
           type="text"
+          className="text-input"
           placeholder="Enter your name"
+          autoCapitalize="words"
+          autoComplete="nickname"
           value={username}
-          onChange={(e) => setUsername(e.target.value)}
-          style={{
-            width: "100%",
-            padding: "12px",
-            marginBottom: "10px",
-            borderRadius: "8px",
-            border: "1px solid #ccc",
-            fontSize: "16px",
+          onChange={(e) => {
+            setUsername(e.target.value);
+            if (error) setError("");
           }}
         />
-        {error && (
-          <p style={{ color: "red", marginBottom: "10px", fontWeight: "bold" }}>
-            {error}
-          </p>
-        )}
-        <button
-          onClick={handleLogin}
-          style={{
-            backgroundColor: "#4CAF50",
-            color: "white",
-            padding: "12px 24px",
-            border: "none",
-            borderRadius: "8px",
-            cursor: "pointer",
-            fontSize: "16px",
-            fontWeight: "bold",
-          }}
-        >
-          Start Game
-        </button>
+
+        {error && <p className="error-text">{error}</p>}
+
+        <div className="button-row">
+          <button className="btn btn-green" onClick={handleCreateClick}>
+            Create Game
+          </button>
+          <button className="btn btn-blue" onClick={handleJoinClick}>
+            Join Game
+          </button>
+        </div>
       </div>
     </div>
   );
