@@ -395,39 +395,12 @@ const Scorecard = () => {
         <div className="top-bar-brand">
           <img src={pandaImage} alt="Panda" className="panda-image" />
           <div className="game-info-text">
-            <div className="game-info-title-row">
-              <span className="game-info-title">{gameName}</span>
-              <button
-                type="button"
-                className="game-id-badge game-id-copy"
-                onClick={handleCopyGameId}
-                title="Click to copy Game ID"
-              >
-                {copiedId ? "Copied!" : `ID: ${gameId}`}
-              </button>
-            </div>
+            <span className="game-info-title">{gameName}</span>
             <span className="game-info-meta">
               {rounds} {rounds === 1 ? "round" : "rounds"} •{" "}
               <strong>{playerName}</strong>
             </span>
           </div>
-        </div>
-
-        <div className="top-bar-actions">
-          <button
-            type="button"
-            className="btn btn-blue btn-sm"
-            onClick={handleSwitchGame}
-          >
-            Switch Game
-          </button>
-          <button
-            type="button"
-            className="btn btn-red btn-sm"
-            onClick={handleDeleteGame}
-          >
-            Delete Game
-          </button>
         </div>
       </div>
 
@@ -619,6 +592,34 @@ const Scorecard = () => {
       {/* Admin controls */}
       <div className="admin-controls">
         <button onClick={handleResetAll}>Reset All Scorecards</button>
+      </div>
+
+      {/* Bottom Game Bar */}
+      <div className="bottom-game-bar">
+        <button
+          type="button"
+          className="game-id-badge game-id-copy bottom-game-id"
+          onClick={handleCopyGameId}
+          title="Click to copy Game ID"
+        >
+          {copiedId ? "Copied!" : `Game ID: ${gameId}`}
+        </button>
+        <div className="bottom-game-actions">
+          <button
+            type="button"
+            className="btn btn-blue btn-sm"
+            onClick={handleSwitchGame}
+          >
+            Switch Game
+          </button>
+          <button
+            type="button"
+            className="btn btn-red btn-sm"
+            onClick={handleDeleteGame}
+          >
+            Delete Game
+          </button>
+        </div>
       </div>
     </div>
   );

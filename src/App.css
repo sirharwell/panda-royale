@@ -670,6 +670,33 @@ body {
   touch-action: manipulation;
 }
 
+.bottom-game-bar {
+  width: 100%;
+  max-width: 1200px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  background-color: rgba(255, 255, 255, 0.94);
+  padding: 12px 14px;
+  border-radius: 12px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
+  margin-top: 6px;
+}
+
+.bottom-game-id {
+  font-size: 13px;
+  padding: 8px 12px;
+  min-height: 40px;
+}
+
+.bottom-game-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .admin-controls button:hover {
   background-color: #e67e22;
 }
@@ -708,21 +735,29 @@ body {
   }
 
   .top-bar {
-    flex-direction: column-reverse;
-    align-items: stretch;
-    gap: 8px;
     padding: 8px 10px;
   }
 
-  .top-bar-actions {
-    justify-content: flex-end;
+  .bottom-game-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    padding: 12px;
+  }
+
+  .bottom-game-id {
+    justify-content: center;
     width: 100%;
   }
 
-  .top-bar-actions .btn-sm {
-    min-height: 38px;
-    padding: 6px 12px;
-    font-size: 13px;
+  .bottom-game-actions {
+    width: 100%;
+  }
+
+  .bottom-game-actions .btn {
+    flex: 1;
+    min-height: 44px;
+    font-size: 14px;
   }
 
   .panda-image {
