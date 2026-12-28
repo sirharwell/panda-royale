@@ -1,15 +1,15 @@
 {
   "files": {
-    "main.css": "/panda-royale/static/css/main.af0a94e6.css",
-    "main.js": "/panda-royale/static/js/main.de24a8c5.js",
+    "main.css": "/panda-royale/static/css/main.fdeb3869.css",
+    "main.js": "/panda-royale/static/js/main.45ffd9dc.js",
     "static/media/bamboo.png": "/panda-royale/static/media/bamboo.97a92f2ba4a91ee23ec1.png",
     "static/media/panda.jpg": "/panda-royale/static/media/panda.4b8cb67354276e1ee6fb.jpg",
     "index.html": "/panda-royale/index.html",
-    "main.af0a94e6.css.map": "/panda-royale/static/css/main.af0a94e6.css.map",
-    "main.de24a8c5.js.map": "/panda-royale/static/js/main.de24a8c5.js.map"
+    "main.fdeb3869.css.map": "/panda-royale/static/css/main.fdeb3869.css.map",
+    "main.45ffd9dc.js.map": "/panda-royale/static/js/main.45ffd9dc.js.map"
   },
   "entrypoints": [
-    "static/css/main.af0a94e6.css",
-    "static/js/main.de24a8c5.js"
+    "static/css/main.fdeb3869.css",
+    "static/js/main.45ffd9dc.js"
   ]
 }
