@@ -80,7 +80,11 @@ const Scorecard = () => {
   });
   const [inputValue, setInputValue] = useState("");
   const [checkbox, setCheckbox] = useState(false);
-  const [redDice, setRedDice] = useState({ diceCount: "", diceSum: "" });
+  const [redDice, setRedDice] = useState({
+    diceCount: "",
+    whiteSum: "",
+    blackSum: "",
+  });
 
   const [users, setUsers] = useState<UserData[]>([]);
   const [roundLeaders, setRoundLeaders] = useState<
@@ -222,7 +226,7 @@ const Scorecard = () => {
     setModalData({ row, col, type: columnName });
     setInputValue("");
     setCheckbox(false);
-    setRedDice({ diceCount: "", diceSum: "" });
+    setRedDice({ diceCount: "", whiteSum: "", blackSum: "" });
     setModalVisible(true);
   };
 
@@ -241,9 +245,10 @@ const Scorecard = () => {
         checkbox ? Number(inputValue) * 2 : Number(inputValue)
       ).toString();
     } else if (type === "Red") {
-      updatedGrid[row][col] = (
-        Number(redDice.diceCount) * Number(redDice.diceSum)
-      ).toString();
+      const diceCount = Number(redDice.diceCount) || 0;
+      const whiteSum = Number(redDice.whiteSum) || 0;
+      const blackSum = Number(redDice.blackSum) || 0;
+      updatedGrid[row][col] = ((whiteSum - blackSum) * diceCount).toString();
     } else {
       updatedGrid[row][col] = inputValue;
     }
@@ -490,16 +495,40 @@ const Scorecard = () => {
                   }
                   autoFocus
                 />
-                <label htmlFor="red-dice-sum">Dice Sum:</label>
+                <label htmlFor="red-white-sum">Sum of white numbers:</label>
                 <input
-                  id="red-dice-sum"
+                  id="red-white-sum"
                   type="number"
                   inputMode="numeric"
-                  value={redDice.diceSum}
+                  placeholder="0"
+                  value={redDice.whiteSum}
                   onChange={(e) =>
-                    setRedDice({ ...redDice, diceSum: e.target.value })
+                    setRedDice({ ...redDice, whiteSum: e.target.value })
                   }
                 />
+                <label htmlFor="red-black-sum">Sum of black numbers:</label>
+                <input
+                  id="red-black-sum"
+                  type="number"
+                  inputMode="numeric"
+                  placeholder="0"
+                  value={redDice.blackSum}
+                  onChange={(e) =>
+                    setRedDice({ ...redDice, blackSum: e.target.value })
+                  }
+                />
+                {redDice.diceCount !== "" && (
+                  <p className="red-score-preview">
+                    ({Number(redDice.whiteSum) || 0} −{" "}
+                    {Number(redDice.blackSum) || 0}) ×{" "}
+                    {Number(redDice.diceCount) || 0} ={" "}
+                    <strong>
+                      {((Number(redDice.whiteSum) || 0) -
+                        (Number(redDice.blackSum) || 0)) *
+                        (Number(redDice.diceCount) || 0)}
+                    </strong>
+                  </p>
+                )}
               </>
             ) : modalData.type === "Blue" ? (
               <>

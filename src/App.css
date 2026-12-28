@@ -580,6 +580,13 @@ body {
   margin-top: 8px;
 }
 
+.red-score-preview {
+  margin: -4px 0 10px;
+  font-size: 14px;
+  color: #333;
+  font-variant-numeric: tabular-nums;
+}
+
 .modal-actions button {
   flex: 1;
   min-height: 46px;
