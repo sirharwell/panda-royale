@@ -354,6 +354,102 @@ body {
   flex-shrink: 0;
 }
 
+.rules-btn {
+  background-color: #f4f4f4;
+  color: #222;
+  border: 1px solid #ccc;
+  border-radius: 8px;
+  padding: 8px 14px;
+  min-height: 38px;
+  font-size: 14px;
+  font-weight: bold;
+  cursor: pointer;
+  flex-shrink: 0;
+  white-space: nowrap;
+  touch-action: manipulation;
+  transition: background-color 0.15s ease;
+}
+
+.rules-btn:hover {
+  background-color: #e6e6e6;
+}
+
+.rules-modal {
+  position: relative;
+  width: min(92vw, 420px);
+  padding: 22px 20px;
+  text-align: left;
+}
+
+.rules-modal .modal-title {
+  text-align: center;
+  margin-bottom: 14px;
+  padding-right: 28px;
+  padding-left: 28px;
+}
+
+.rules-close-btn {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 34px;
+  height: 34px;
+  border: none;
+  border-radius: 50%;
+  background-color: #eee;
+  color: #222;
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: manipulation;
+}
+
+.rules-close-btn:hover {
+  background-color: #ddd;
+}
+
+.rules-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.rules-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 14px;
+  line-height: 1.4;
+  color: #222;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #eee;
+}
+
+.rules-item:last-child {
+  padding-bottom: 0;
+  border-bottom: none;
+}
+
+.rules-swatch {
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  border: 1px solid rgba(0, 0, 0, 0.25);
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.rules-item-text {
+  flex: 1;
+  min-width: 0;
+}
+
 .waiting-banner {
   width: 100%;
   max-width: 1200px;
@@ -654,6 +750,42 @@ body {
 
 .leaderboard-card li:last-child {
   border-bottom: none;
+}
+
+.turn-order-card {
+  width: 100%;
+  max-width: 620px;
+}
+
+.turn-order-subtitle {
+  text-align: center;
+  margin: -6px 0 10px;
+  font-size: 13px;
+  color: #555;
+}
+
+.turn-order-players {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  min-width: 0;
+}
+
+.turn-order-rank {
+  font-weight: bold;
+  color: #333;
+}
+
+.turn-order-tie {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: bold;
+  color: #1d4ed8;
+  background-color: #dbeafe;
+  border: 1px solid #93c5fd;
+  border-radius: 999px;
+  padding: 1px 7px;
 }
 
 /* Admin Controls */

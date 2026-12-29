@@ -42,6 +42,57 @@ const HEADER_COLORS: Record<(typeof COLUMNS)[number], string> = {
 
 type ModalData = { row: number | null; col: number | null; type: string | null };
 
+interface TurnOrderEntry {
+  rank: number;
+  score: number;
+  players: { token: string; name: string }[];
+  isTie: boolean;
+}
+
+const DICE_RULES: {
+  name: string;
+  color: string;
+  description: string;
+}[] = [
+  {
+    name: "Yellow",
+    color: HEADER_COLORS.Yellow,
+    description: "No modifier. Determines turn order.",
+  },
+  {
+    name: "Purple",
+    color: HEADER_COLORS.Purple,
+    description: "Score is doubled (×2).",
+  },
+  {
+    name: "Blue",
+    color: HEADER_COLORS.Blue,
+    description: "No modifier normally, or doubled (×2) if sparkly blue.",
+  },
+  {
+    name: "Red",
+    color: HEADER_COLORS.Red,
+    description:
+      "Sum of white numbers minus sum of black numbers, multiplied by the number of red dice. Can be negative.",
+  },
+  {
+    name: "Green",
+    color: HEADER_COLORS.Green,
+    description: "No modifier, just a high value dice.",
+  },
+  {
+    name: "Clear (White)",
+    color: HEADER_COLORS.Clear,
+    description:
+      "No modifier, but at the end of the round can be traded for any other dice held by another player.",
+  },
+  {
+    name: "Pink",
+    color: HEADER_COLORS.Pink,
+    description: "No modifiers for pity dice.",
+  },
+];
+
 interface UserData {
   token: string;
   name: string;
@@ -90,7 +141,18 @@ const Scorecard = () => {
   const [roundLeaders, setRoundLeaders] = useState<
     { token: string; name: string; roundScore: number }[]
   >([]);
+  const [turnOrder, setTurnOrder] = useState<TurnOrderEntry[]>([]);
   const [roundNumber, setRoundNumber] = useState<number>(1);
+  const [rulesVisible, setRulesVisible] = useState(false);
+
+  useEffect(() => {
+    if (!rulesVisible) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setRulesVisible(false);
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [rulesVisible]);
 
   const hasLoadedRef = useRef(false);
   const isDeletingRef = useRef(false);
@@ -173,10 +235,10 @@ const Scorecard = () => {
         const sortedTotals = [...formatted].sort((a, b) => b.score - a.score);
         setUsers(sortedTotals);
 
-        // Helper to find latest filled row in a player's grid
+        // Helper to find latest non-zero-point row in a player's grid
         const getLatestFilledRow = (playerGrid: string[][]): number => {
           for (let i = playerGrid.length - 1; i >= 0; i--) {
-            if (playerGrid[i].some((cell) => cell !== "")) {
+            if ((Number(playerGrid[i]?.[8]) || 0) !== 0) {
               return i;
             }
           }
@@ -202,6 +264,34 @@ const Scorecard = () => {
             ? Math.max(...formatted.map((u) => getLatestFilledRow(u.grid)))
             : 0;
         setRoundNumber(latestRowOverall + 1);
+
+        // Next round turn order (Yellow scores from latest round, highest → lowest)
+        const yellowScores = formatted
+          .map((u) => ({
+            token: u.token,
+            name: u.name,
+            yellowScore: Number(u.grid[latestRowOverall]?.[1]) || 0,
+          }))
+          .sort((a, b) => b.yellowScore - a.yellowScore);
+
+        const groupedTurnOrder: TurnOrderEntry[] = [];
+        let rank = 1;
+        for (const entry of yellowScores) {
+          const prev = groupedTurnOrder[groupedTurnOrder.length - 1];
+          if (prev && prev.score === entry.yellowScore) {
+            prev.players.push({ token: entry.token, name: entry.name });
+            prev.isTie = true;
+          } else {
+            groupedTurnOrder.push({
+              rank,
+              score: entry.yellowScore,
+              players: [{ token: entry.token, name: entry.name }],
+              isTie: false,
+            });
+          }
+          rank += 1;
+        }
+        setTurnOrder(groupedTurnOrder);
         setLoading(false);
       },
       (err) => {
@@ -407,6 +497,13 @@ const Scorecard = () => {
             </span>
           </div>
         </div>
+        <button
+          type="button"
+          className="rules-btn"
+          onClick={() => setRulesVisible(true)}
+        >
+          Rules
+        </button>
       </div>
 
       {users.length <= 1 && (
@@ -584,6 +681,41 @@ const Scorecard = () => {
         </div>
       )}
 
+      {rulesVisible && (
+        <div
+          className="modal-overlay"
+          onClick={() => setRulesVisible(false)}
+        >
+          <div
+            className="modal-content rules-modal"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              className="rules-close-btn"
+              onClick={() => setRulesVisible(false)}
+              aria-label="Close rules"
+            >
+              ×
+            </button>
+            <h3 className="modal-title">Dice Rules</h3>
+            <ul className="rules-list">
+              {DICE_RULES.map((rule) => (
+                <li key={rule.name} className="rules-item">
+                  <span
+                    className="rules-swatch"
+                    style={{ backgroundColor: rule.color }}
+                  />
+                  <div className="rules-item-text">
+                    <strong>{rule.name}:</strong> {rule.description}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      )}
+
       <div className="leaderboards-row">
         {/* Total leaderboard */}
         <div className="leaderboard-card">
@@ -616,6 +748,28 @@ const Scorecard = () => {
             ))}
           </ul>
         </div>
+      </div>
+
+      {/* Next round turn order */}
+      <div className="leaderboard-card turn-order-card">
+        <h2>Next Round Turn Order</h2>
+        <p className="turn-order-subtitle">
+          Based on Round {roundNumber} Yellow scores
+        </p>
+        <ul>
+          {turnOrder.map((entry) => (
+            <li key={`${entry.rank}-${entry.score}`}>
+              <span className="turn-order-players">
+                <span className="turn-order-rank">{entry.rank}.</span>{" "}
+                {entry.players
+                  .map((p) => `${p.name}${p.token === myToken ? " (You)" : ""}`)
+                  .join(", ")}
+                {entry.isTie && <span className="turn-order-tie">Tie</span>}
+              </span>
+              <span>{entry.score}</span>
+            </li>
+          ))}
+        </ul>
       </div>
 
       {/* Admin controls */}
